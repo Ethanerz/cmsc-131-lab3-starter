@@ -62,16 +62,27 @@ segment .text
 _int_to_dec:
         enter   0,0
         pusha
+        cld
+        mov     eax, [ebp+8]
+        mov     edi, [ebp+12]
+        mov     ebx, 10
+        xor     ecx, ecx
+.digit:
+        xor     edx, edx
+        div     ebx
+        add     dl, '0'
+        push    edx
+        inc     ecx
+        test    eax, eax
+        jnz     .digit
 
-        ;
-        ; TODO: convert.
-        ;
-        ; The loop above is the manual's. Your job is to make it write
-        ; into out (which is [ebp+12]) and return the digit count in eax.
-        ; The pop loop writes one byte per digit to out[0..count-1].
-        ;
-
+        mov     esi, ecx
+.emit:
+        pop     eax
+        stosb
+        dec     ecx
+        jnz     .emit
+        mov     [esp+28], esi
         popa
-        mov     eax, 0
         leave
         ret
