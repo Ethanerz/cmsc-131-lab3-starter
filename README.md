@@ -81,26 +81,40 @@ Keep each part short. Update it when the plan changes.
 
 ### Problem analysis
 
-The five flags and what each one does. What the oracle is, and what
-agreement with it means for a line that matches inside a longer word.
+The flags select numbered output (`-n`), matching-line counts (`-c`),
+inverted selection (`-v`), case-insensitive matching (`-i`), and whole-word
+matching (`-w`). The installed `grep` is the oracle: for each tested
+invocation, `rengrep` must produce the same output bytes. In particular,
+`-w` does not select a substring inside a longer word; the bytes on both
+sides of a match must be absent or non-word characters.
 
 ### Solution architecture
 
-How the four routines split the work. How the line index is built from
-one buffer, how the flag table dispatches, and which registers each
-routine uses.
+The driver reads the file into one byte buffer. `index_lines` scans that
+buffer for newline bytes and stores each line's starting offset and length
+without the newline; it also records a final unterminated line. The driver
+passes slices of this buffer to `line_matches`, which searches for the
+pattern, optionally folding case or checking whole-word boundaries.
+`parse_args` walks grouped flag characters against a table in `n`, `c`,
+`v`, `i`, `w` bit order and stores the pattern and path. `int_to_dec`
+converts output numbers by collecting decimal remainders on the stack and
+emitting them in reverse order.
+
+Each assembly routine follows the cdecl interface, clears the direction
+flag before using string instructions, preserves `ebx`, `esi`, and `edi`,
+and returns its result in `eax`. `ebp` is maintained as the frame pointer.
 
 ### Timeline
 
-One line per week. Name the subsystem each week finishes and the member
-who owns it.
+Target milestones by week; the merge order prioritizes the parser and line
+index so the first grep comparisons can run.
 
 | Week | Goal | Owner |
 |---|---|---|
-| 1 | | |
-| 2 | | |
-| 3 | | |
-| 4 | Defense | |
+| 1 | Land argument parsing and line indexing; complete design notes | Lunele, Marc |
+| 2 | Complete matching, formatting, and the edge-case corpus | Ethan, Lunele |
+| 3 | Run the full gate and record observed quirks and issues | Whole group |
+| 4 | Defense | Whole group |
 
 ## Subsystem Ownership
 
