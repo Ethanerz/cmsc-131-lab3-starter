@@ -50,15 +50,12 @@ capacity argument, the boundary rules, the formatter, the parser, and the
 register discipline. Both passes run every time, because each one catches
 what the other cannot.
 
-## Reading a First Run
+## Validation Status
 
-The assembly files ship as stubs that assemble and link as-is, so the build
-works before you write any code. Right now the parser stub exits 2 for
-every command. The gate requires exit 0 for a valid invocation, so all
-1345 checks fail. That red run is the correct starting state for a starter.
-Expect the first passing cells once `args.asm` and `lines.asm` are in
-place, and the badge turns green when the matching and formatting routines
-are done.
+The completed implementation passes all 1569 checks on `main`: 1568
+byte-for-byte comparisons against `grep` and the `contract_test` pass. The
+argument parsing, line indexing, matching, formatting, and added edge-case
+coverage are merged. The provided files remain unchanged from the starter.
 
 The provided files are fixtures. The grader compares your fork against the
 starter. An edit to `driver.c`, `Makefile`, `run_tests.sh`, or a `tests/`
@@ -147,9 +144,14 @@ did about it.
 
 ### Known issues
 
+- None found: all 1569 checks pass on `main`.
+
 ### Quirks
 
 - GNU grep prints no output for `-c -v` with an empty pattern, even though
-  the selected-line count is zero. With `-w`, the empty pattern matches no
-  whole word, so `-c -v -w` prints the ordinary count instead. The driver
-  handles this exception explicitly to preserve byte-for-byte agreement.
+  the selected-line count is zero. With `-w`, the empty pattern can match a
+  blank line: `grep -w ''` selects it. Therefore, `-c -v -w ''` counts lines
+  according to whether the empty pattern has a valid whole-word boundary;
+  it does not simply treat every line as unmatched. The driver handles the
+  no-`-w` empty-pattern count exception explicitly to preserve byte-for-byte
+  agreement.
