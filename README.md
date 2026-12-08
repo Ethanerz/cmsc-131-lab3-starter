@@ -84,11 +84,21 @@ Keep each part short. Update it when the plan changes.
 The five flags and what each one does. What the oracle is, and what
 agreement with it means for a line that matches inside a longer word.
 
+**Matching (`match.asm`, Ethan):** `line_matches` implements `-i` (`fold != 0`, ASCII case-insensitive matching) and `-w` (`whole != 0`, whole-word matching, where word characters are `A-Z`, `a-z`, `0-9`, and `_`). Agreement with `grep` requires that a substring match inside a longer word (e.g., `cat` inside `concatenate` under `-w cat`) does not count, and that a failed word-boundary check keeps scanning for a later whole-word match on the same line. An empty pattern (`patlen == 0`) matches at every position under normal search, and under `-w` matches only at positions bounded by non-word characters or line ends (such as an empty line or adjacent to whitespace/punctuation).
+
 ### Solution architecture
 
 How the four routines split the work. How the line index is built from
 one buffer, how the flag table dispatches, and which registers each
 routine uses.
+
+**Matching (`match.asm`, Ethan):**
+- **Bounds and direction:** `_line_matches` clears `DF` with `cld`, computes `edx = linelen - patlen`, and loops `ebx` (`start`) from `0` to `edx` with a signed comparison (`jg`), so `patlen > linelen` exits immediately without reading past the line.
+- **Fast path (`fold == 0`):** Sets `esi = line + start`, `edi = pat`, `ecx = patlen`, and runs `test ecx, ecx` before `repe cmpsb` so an empty pattern sets `ZF = 1` and matches.
+- **Folding path (`fold != 0`):** Uses a byte-by-byte loop (`lodsb` / `[edi]`) with an explicit `ecx == 0` guard, folding only ASCII `A-Z` to `a-z` in registers (`al`/`ah`) so non-letters like `[` and `{` are not conflated.
+- **Whole-word check (`whole != 0`):** Both paths call `.check_whole` (and `.is_word`), which checks that `start == 0` or `line[start - 1]` is non-word, and `start == linelen - patlen` or `line[start + patlen]` is non-word. If a boundary fails, the loop increments `ebx` and continues scanning.
+- **Registers:** `pusha`/`popa` preserves `ebx`, `esi`, `edi`, and `ebp`, returning `1` or `0` in `eax`. Inside the routine, `ebx` holds `start`, `edx` holds `linelen - patlen`, `esi`/`edi`/`ecx` drive the comparison, and `eax` holds flags, folded bytes, and helper return values.
+- **Why not write the folded text back into the buffer?** `driver.c` prints matched lines directly from the same input buffer, so modifying it in place would lowercase the output and break byte-for-byte agreement with `grep`. In addition, `line` or `pat` may live in read-only memory (such as string literals in `contract_test.c`), where a write would fault, and `contract_test` explicitly checks that `line_matches` leaves the buffer unchanged.
 
 ### Timeline
 
