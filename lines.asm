@@ -46,27 +46,62 @@ segment .text
         global  _index_lines
 
 _index_lines:
-        enter   0,0
+        enter   12,0
         pusha
+        cld
 
-        ;
-        ; TODO: build the index.
-        ;
-        ; Walk buf looking for newline bytes (0x0A). Each newline closes
-        ; the line that ended before it. The tricky cases:
-        ;
-        ;   * If the file does not end with a newline, the bytes after the
-        ;     last newline still form a line. The last entry has no
-        ;     newline and must still be indexed.
-        ;   * An empty file produces zero lines, not one empty line.
-        ;
-        ; Watch the max capacity too. out holds max entries. A file of len
-        ; bytes has at most len lines, when every byte is a newline, so the
-        ; caller's max is always big enough. The routine must still stop
-        ; writing at max.
-        ;
+        mov     eax, [ebp+12]
+        mov     [ebp-12], eax       ; Total buffer length.
+        mov     eax, [ebp+20]
+        mov     [ebp-8], eax        ; Output capacity.
+        mov     eax, [ebp+16]
+        mov     [ebp-4], eax        ; Output array.
+        mov     edi, [ebp+8]
+        xor     ebx, ebx            ; Start offset of the current line.
+        xor     edx, edx            ; Number of entries written.
+        cmp     dword [ebp-8], 0
+        jle     .done
+        cmp     dword [ebp-12], 0
+        jle     .done
+        mov     ecx, [ebp+12]       ; Bytes remaining in the buffer.
+
+.scan:
+        test    ecx, ecx
+        jz      .last
+        mov     al, 10
+        repne   scasb
+        jnz     .last               ; No newline remains; consider an unterminated line.
+
+        cmp     edx, [ebp-8]
+        jge     .done
+        mov     esi, [ebp-4]
+        mov     [esi+edx*8], ebx
+        mov     eax, [ebp-12]
+        sub     eax, ecx
+        dec     eax                 ; Newline offset.
+        sub     eax, ebx
+        mov     [esi+edx*8+4], eax
+        inc     edx
+        mov     eax, [ebp-12]
+        sub     eax, ecx            ; Offset immediately after the newline.
+        mov     ebx, eax
+        jmp     .scan
+
+.last:
+        cmp     ebx, [ebp-12]
+        jge     .done               ; Empty input or a trailing newline.
+        cmp     edx, [ebp-8]
+        jge     .done
+        mov     esi, [ebp-4]
+        mov     [esi+edx*8], ebx
+        mov     eax, [ebp-12]
+        sub     eax, ebx
+        mov     [esi+edx*8+4], eax
+        inc     edx
+
+.done:
+        mov     [esp+28], edx
 
         popa
-        mov     eax, 0
         leave
         ret
