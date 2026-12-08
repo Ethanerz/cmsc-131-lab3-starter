@@ -67,22 +67,150 @@ _line_matches:
         enter   0,0
         pusha
 
-        ;
-        ; TODO: search.
-        ;
-        ; The loop the manual describes:
-        ;
-        ;   for start = 0 to linelen - patlen:
-        ;       compare patlen bytes at line+start against pat
-        ;       if equal: check word boundaries if whole
-        ;                 return 1 if they pass
-        ;   return 0
-        ;
-        ; The fast path (fold == 0) uses repe cmpsb. The folding path
-        ; compares a byte at a time, folding both sides in a register.
-        ; Both need cld first.
-        ;
+        cld
 
+        ; Loop bound: start = 0 to linelen - patlen (signed)
+        mov     edx, [ebp+12]   ; linelen
+        sub     edx, [ebp+20]   ; edx = linelen - patlen
+        xor     ebx, ebx        ; start = 0
+
+        mov     eax, [ebp+24]   ; fold
+        test    eax, eax
+        jnz     .fold_loop
+
+        ; Fast path (fold == 0)
+.fast_loop:
+        cmp     ebx, edx
+        jg      .not_found
+
+        mov     esi, [ebp+8]    ; line
+        add     esi, ebx        ; line + start
+        mov     edi, [ebp+16]   ; pat
+        mov     ecx, [ebp+20]   ; patlen
+        test    ecx, ecx        ; set ZF=1 when patlen == 0 before repe cmpsb
+        repe    cmpsb
+        jne     .fast_next
+
+        call    .check_whole
+        test    eax, eax
+        jnz     .found
+
+.fast_next:
+        inc     ebx
+        jmp     .fast_loop
+
+        ; Folding path (fold != 0)
+.fold_loop:
+        cmp     ebx, edx
+        jg      .not_found
+
+        mov     ecx, [ebp+20]   ; patlen
+        test    ecx, ecx        ; guard for patlen == 0
+        jz      .fold_matched
+
+        mov     esi, [ebp+8]    ; line
+        add     esi, ebx        ; line + start
+        mov     edi, [ebp+16]   ; pat
+
+.fold_cmp:
+        lodsb                   ; al = *esi++
+        cmp     al, 'A'
+        jb      .fold_p
+        cmp     al, 'Z'
+        ja      .fold_p
+        add     al, 32          ; fold A-Z -> a-z in register
+
+.fold_p:
+        mov     ah, al
+        mov     al, [edi]
+        inc     edi
+        cmp     al, 'A'
+        jb      .fold_eq
+        cmp     al, 'Z'
+        ja      .fold_eq
+        add     al, 32          ; fold A-Z -> a-z in register
+
+.fold_eq:
+        cmp     ah, al
+        jne     .fold_next
+        dec     ecx
+        jnz     .fold_cmp
+
+.fold_matched:
+        call    .check_whole
+        test    eax, eax
+        jnz     .found
+
+.fold_next:
+        inc     ebx
+        jmp     .fold_loop
+
+; Check word boundaries for match at offset ebx (length [ebp+20]).
+; Returns eax = 1 if whole == 0 or both boundaries are non-word/absent, 0 otherwise.
+; Preserves ebx and edx.
+.check_whole:
+        mov     eax, [ebp+28]   ; whole
+        test    eax, eax
+        jz      .whole_ok
+
+        test    ebx, ebx
+        jz      .check_after
+        mov     esi, [ebp+8]
+        mov     al, [esi + ebx - 1]
+        call    .is_word
+        test    eax, eax
+        jnz     .whole_fail
+
+.check_after:
+        cmp     ebx, edx
+        je      .whole_ok
+        mov     esi, [ebp+8]
+        add     esi, ebx
+        add     esi, [ebp+20]
+        mov     al, [esi]
+        call    .is_word
+        test    eax, eax
+        jnz     .whole_fail
+
+.whole_ok:
+        mov     eax, 1
+        ret
+
+.whole_fail:
+        xor     eax, eax
+        ret
+
+; Input: al = byte to test
+; Output: eax = 1 if word char (A-Z, a-z, 0-9, _), 0 otherwise
+.is_word:
+        cmp     al, '_'
+        je      .is_word_yes
+        cmp     al, '0'
+        jb      .is_word_no
+        cmp     al, '9'
+        jbe     .is_word_yes
+        cmp     al, 'A'
+        jb      .is_word_no
+        cmp     al, 'Z'
+        jbe     .is_word_yes
+        cmp     al, 'a'
+        jb      .is_word_no
+        cmp     al, 'z'
+        jbe     .is_word_yes
+.is_word_no:
+        xor     eax, eax
+        ret
+.is_word_yes:
+        mov     eax, 1
+        ret
+
+.found:
+        popa
+        mov     eax, 1
+        leave
+        ret
+
+.not_found:
         popa
         mov     eax, 0
         leave
