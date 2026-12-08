@@ -137,8 +137,9 @@ did about it.
 
 ### Known issues
 
-- 
-
 ### Quirks
 
-- 
+- GNU grep prints no output for `-c -v` with an empty pattern, even though
+  the selected-line count is zero. With `-w`, the empty pattern matches no
+  whole word, so `-c -v -w` prints the ordinary count instead. The driver
+  handles this exception explicitly to preserve byte-for-byte agreement.
