@@ -67,22 +67,40 @@ _line_matches:
         enter   0,0
         pusha
 
-        ;
-        ; TODO: search.
-        ;
-        ; The loop the manual describes:
-        ;
-        ;   for start = 0 to linelen - patlen:
-        ;       compare patlen bytes at line+start against pat
-        ;       if equal: check word boundaries if whole
-        ;                 return 1 if they pass
-        ;   return 0
-        ;
-        ; The fast path (fold == 0) uses repe cmpsb. The folding path
-        ; compares a byte at a time, folding both sides in a register.
-        ; Both need cld first.
-        ;
+        cld
 
+        mov     eax, [ebp+24]   ; fold
+        test    eax, eax
+        jnz     .not_found      ; TODO: folding path (fold != 0)
+
+        ; Fast path (fold == 0):
+        ; for start = 0 to linelen - patlen (signed)
+        mov     edx, [ebp+12]   ; linelen
+        sub     edx, [ebp+20]   ; edx = linelen - patlen
+        xor     ebx, ebx        ; start = 0
+
+.fast_loop:
+        cmp     ebx, edx
+        jg      .not_found
+
+        mov     esi, [ebp+8]    ; line
+        add     esi, ebx        ; line + start
+        mov     edi, [ebp+16]   ; pat
+        mov     ecx, [ebp+20]   ; patlen
+        test    ecx, ecx        ; set ZF=1 when patlen == 0 before repe cmpsb
+        repe    cmpsb
+        je      .found
+
+        inc     ebx
+        jmp     .fast_loop
+
+.found:
+        popa
+        mov     eax, 1
+        leave
+        ret
+
+.not_found:
         popa
         mov     eax, 0
         leave
