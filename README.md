@@ -110,9 +110,9 @@ share one. The commit history must agree with this table.
 
 | Subsystem | Owner |
 |---|---|
-| Buffering and lines (`lines.asm`) | |
-| Matching (`match.asm`) | |
-| Formatting and flags (`fmt.asm`, `args.asm`, the tests you add) | |
+| Buffering and lines (`lines.asm`) | Marc |
+| Matching (`match.asm`) | Ethan |
+| Formatting and flags (`fmt.asm`, `args.asm`, the tests you add) | Lunele |
 
 ## Quirks and Issues
 

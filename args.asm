@@ -48,36 +48,69 @@
   section .note.GNU-stack noalloc noexec nowrite progbits
 %endif
 
+segment .data
+flag_chars db 'n','c','v','i','w'
+
 segment .text
         global  _parse_args
 
 _parse_args:
         enter   0,0
         pusha
+        cld
+        mov     ebx, [ebp+16]
+        xor     eax, eax
+        mov     [ebx], eax
+        mov     [ebx+4], eax
+        mov     [ebx+8], eax
+        mov     edx, 1
 
-        ;
-        ; TODO: parse.
-        ;
-        ; The steps the manual describes:
-        ;
-        ;   clear out->flags, out->pattern, out->path
-        ;   for each token in argv[1..argc-1]:
-        ;       if the token is a flag group:
-        ;           for each byte after the dash:
-        ;               find it in the table with repne scasb
-        ;               not found: return the byte
-        ;               set the bit for its index
-        ;       else if out->pattern is empty: out->pattern = token
-        ;       else if out->path is empty:    out->path = token
-        ;       else: return -1
-        ;   return -1 if the pattern or the path is still empty
-        ;   return 0
-        ;
-        ; After repne scasb finds a byte, ecx has been decremented once for
-        ; the hit as well. Work the index out from that before you shift.
-        ;
+.token:
+        cmp     edx, [ebp+8]        ; Use the full argc bound before reading argv[i].
+        jge     .finish
+        mov     esi, [ebp+12]
+        mov     esi, [esi+edx*4]
+        inc     edx
+        cmp     byte [esi], '-'
+        jne     .positional
+        cmp     byte [esi+1], 0
+        je      .positional
+.flag:
+        inc     esi
+        movzx   eax, byte [esi]
+        test    eax, eax
+        jz      .token
+        mov     edi, flag_chars
+        mov     ecx, 5
+        repne scasb
+        jne     .return
+        mov     eax, 4              ; scasb consumed the hit, so its index is 4 - ecx.
+        sub     eax, ecx
+        mov     ecx, eax
+        mov     eax, 1
+        shl     eax, cl
+        or      [ebx], eax
+        jmp     .flag
 
-        popa
+.positional:
+        cmp     dword [ebx+4], 0
+        jne     .path
+        mov     [ebx+4], esi
+        jmp     .token
+.path:
+        cmp     dword [ebx+8], 0
+        jne     .invalid
+        mov     [ebx+8], esi
+        jmp     .token
+.finish:
+        cmp     dword [ebx+8], 0    ; A stored path implies a pattern was stored first.
+        je      .invalid
+        xor     eax, eax
+        jmp     .return
+.invalid:
         mov     eax, -1
+.return:
+        mov     [esp+28], eax
+        popa
         leave
         ret
